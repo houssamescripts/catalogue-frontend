@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { Search, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
+import { getProducts, getCategories } from "../services/api";
+import ProductCard from "../components/ProductCard";
+
+// `api` = valeur envoyée au serveur (?sort=...)
+const SORTS = [
+  { value: "default", label: "Pertinence", api: "" },
+  { value: "price-asc", label: "Prix croissant", api: "price" },
+  { value: "price-desc", label: "Prix décroissant", api: "-price" },
+  { value: "rating", label: "Mieux notés", api: "rating" },
+];
+
+const LIMIT = 12; // produits par page
+const HOVER_DELAY = 120; // ms
+const SEARCH_DELAY = 400; // ms : attend la fin de la saisie avant d'appeler l'API
+
+export default function Products() {
+  const { category = "" } = useParams(); // "" = tous
+  const navigate = useNavigate();
+
+  const [categories, setCategories] = useState([]);
+  const [result, setResult] = useState({ data: [], page: 1, total: 0, pages: 1 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const [search, setSearch] = useState(""); // texte tapé
+  const [query, setQuery] = useState(""); // texte envoyé à l'API (après délai)
+  const [sort, setSort] = useState("default");
+  const [page, setPage] = useState(1);
+
+  const hoverTimer = useRef(null);
+  const sortApi = SORTS.find((s) => s.value === sort)?.api || "";
+
+  // Catégories : GET /products/categories
+  useEffect(() => {
+    getCategories()
+      .then(setCategories)
+      .catch((err) => setError(err.message));
+  }, []);
+
+  // Recherche avec délai : revient à la page 1
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, SEARCH_DELAY);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  // Produits : GET /products?page=&limit=&category=&q=&sort=
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    getProducts({ page, limit: LIMIT, category, q: query, sort: sortApi })
+      .then((res) => {
+        if (!cancelled) setResult(res);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [page, category, query, sortApi]);
+
+  // Nettoie le minuteur si on quitte la page
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
+
+  const selectCategory = (slug) => {
+    if (slug === category) return;
+    setPage(1);
+    navigate(slug ? `/produits/categorie/${slug}` : "/produits", { replace: true });
+  };
+
+  // Survol : change de catégorie quand la souris s'arrête sur l'élément
+  const hoverCategory = (slug) => {
+    clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => selectCategory(slug), HOVER_DELAY);
+  };
+
+  const cancelHover = () => clearTimeout(hoverTimer.current);
+
+  const resetFilters = () => {
+    clearTimeout(hoverTimer.current);
+    setSearch("");
+    setQuery("");
+    setSort("default");
+    setPage(1);
+  };
+
+  const goToPage = (p) => {
+    setPage(p);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const currentName =
+    categories.find((c) => c.slug === category)?.name || "Tous les produits";
+
+  const catProps = (slug) => ({
+    className: category === slug ? "cat-item active" : "cat-item",
+    onMouseEnter: () => hoverCategory(slug),
+    onFocus: () => hoverCategory(slug), // clavier (Tab)
+    onClick: () => {
+      cancelHover();
+      selectCategory(slug);
+    },
+  });
+
+  return (
+    <div>
+      <h1>Catalogue</h1>
+
+      <div className="shop">
+        {/* ---------- Filtres ---------- */}
+        <aside className="filters">
+          <div className="filters-head">
+            <h2>Filtres</h2>
+            <button className="reset-btn" onClick={resetFilters}>
+              <RotateCcw size={13} /> Réinitialiser
+            </button>
+          </div>
+
+          <div className="filter-block">
+            <label className="search-field">
+              <Search size={16} />
+              <input
+                type="search"
+                placeholder="Rechercher un produit..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="filter-block">
+            <h3>Catégories</h3>
+            <ul className="cat-list" onMouseLeave={cancelHover}>
+              <li>
+                <button {...catProps("")}>Tous les produits</button>
+              </li>
+              {categories.map((c) => (
+                <li key={c.slug}>
+                  <button {...catProps(c.slug)}>{c.name}</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+
+        {/* ---------- Résultats ---------- */}
+        <section className="results">
+          <div className="results-bar">
+            <p className="results-count">
+              <strong>{currentName}</strong>
+              {!loading && !error && <> · {result.total} résultat(s)</>}
+            </p>
+
+            <select
+              className="sort-select"
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Trier par"
+            >
+              {SORTS.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {loading && <p>Chargement des produits...</p>}
+          {error && <p className="error">{error}</p>}
+
+          {!loading && !error && result.data.length === 0 && (
+            <p className="no-result">Aucun produit ne correspond à votre recherche.</p>
+          )}
+
+          {!loading && !error && result.data.length > 0 && (
+            <>
+              <div className="grid grid-fade" key={category}>
+                {result.data.map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </div>
+
+              {result.pages > 1 && (
+                <nav
+                  aria-label="Pagination"
+                  style={{
+                    display: "flex",
+                    justifyContent: "center",
+                    alignItems: "center",
+                    gap: "1rem",
+                    marginTop: "1.5rem",
+                  }}
+                >
+                  <button
+                    className="chip"
+                    onClick={() => goToPage(result.page - 1)}
+                    disabled={result.page <= 1}
+                  >
+                    <ChevronLeft size={14} /> Précédent
+                  </button>
+                  <span>
+                    Page {result.page} sur {result.pages}
+                  </span>
+                  <button
+                    className="chip"
+                    onClick={() => goToPage(result.page + 1)}
+                    disabled={result.page >= result.pages}
+                  >
+                    Suivant <ChevronRight size={14} />
+                  </button>
+                </nav>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
