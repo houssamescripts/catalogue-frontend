@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Search, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import { getProducts, getCategories } from "../services/api";
@@ -20,9 +20,10 @@ export default function Products() {
   const { category = "" } = useParams(); // "" = tous
   const navigate = useNavigate();
 
+  const [categoryError, setCategoryError] = useState(null);
   const [categories, setCategories] = useState([]);
   const [result, setResult] = useState({ data: [], page: 1, total: 0, pages: 1 });
-  const [loading, setLoading] = useState(true);
+  const [completed, setCompleted] = useState(null);
   const [error, setError] = useState(null);
 
   const [search, setSearch] = useState(""); // texte tapé
@@ -33,11 +34,17 @@ export default function Products() {
   const hoverTimer = useRef(null);
   const sortApi = SORTS.find((s) => s.value === sort)?.api || "";
 
+  const request = useMemo(
+    () => ({ page, limit: LIMIT, category, q: query, sort: sortApi }),
+    [page, category, query, sortApi]
+  );
+  const loading = completed !== request;
+
   // Catégories : GET /products/categories
   useEffect(() => {
     getCategories()
       .then(setCategories)
-      .catch((err) => setError(err.message));
+      .catch((err) => setCategoryError(err.message));
   }, []);
 
   // Recherche avec délai : revient à la page 1
@@ -52,24 +59,25 @@ export default function Products() {
   // Produits : GET /products?page=&limit=&category=&q=&sort=
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
 
-    getProducts({ page, limit: LIMIT, category, q: query, sort: sortApi })
+    getProducts(request)
       .then((res) => {
-        if (!cancelled) setResult(res);
+        if (!cancelled) {
+          setResult(res);
+          setError(null);
+        }
       })
       .catch((err) => {
         if (!cancelled) setError(err.message);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setCompleted(request);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [page, category, query, sortApi]);
+  }, [request]);
 
   // Nettoie le minuteur si on quitte la page
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
@@ -104,16 +112,6 @@ export default function Products() {
   const currentName =
     categories.find((c) => c.slug === category)?.name || "Tous les produits";
 
-  const catProps = (slug) => ({
-    className: category === slug ? "cat-item active" : "cat-item",
-    onMouseEnter: () => hoverCategory(slug),
-    onFocus: () => hoverCategory(slug), // clavier (Tab)
-    onClick: () => {
-      cancelHover();
-      selectCategory(slug);
-    },
-  });
-
   return (
     <div>
       <h1>Catalogue</h1>
@@ -142,13 +140,21 @@ export default function Products() {
 
           <div className="filter-block">
             <h3>Catégories</h3>
+            {categoryError && <p className="error">{categoryError}</p>}
             <ul className="cat-list" onMouseLeave={cancelHover}>
-              <li>
-                <button {...catProps("")}>Tous les produits</button>
-              </li>
-              {categories.map((c) => (
-                <li key={c.slug}>
-                  <button {...catProps(c.slug)}>{c.name}</button>
+              {[{ slug: "", name: "Tous les produits" }, ...categories].map(({ slug, name }) => (
+                <li key={slug}>
+                  <button
+                    className={category === slug ? "cat-item active" : "cat-item"}
+                    onMouseEnter={() => hoverCategory(slug)}
+                    onFocus={() => hoverCategory(slug)}
+                    onClick={() => {
+                      cancelHover();
+                      selectCategory(slug);
+                    }}
+                  >
+                    {name}
+                  </button>
                 </li>
               ))}
             </ul>
@@ -181,7 +187,7 @@ export default function Products() {
           </div>
 
           {loading && <p>Chargement des produits...</p>}
-          {error && <p className="error">{error}</p>}
+          {!loading && error && <p className="error">{error}</p>}
 
           {!loading && !error && result.data.length === 0 && (
             <p className="no-result">Aucun produit ne correspond à votre recherche.</p>

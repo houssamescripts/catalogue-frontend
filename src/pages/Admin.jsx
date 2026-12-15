@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BadgeCheck, LayoutGrid, ShoppingCart, LogOut, Pencil, Trash2, Plus } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -28,7 +28,7 @@ export default function Admin() {
   const [result, setResult] = useState({ data: [], page: 1, total: 0, pages: 1 });
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0); // incrémenté pour recharger la liste
-  const [loading, setLoading] = useState(true);
+  const [completed, setCompleted] = useState(null);
   const [error, setError] = useState("");
 
   const [form, setForm] = useState(EMPTY_FORM);
@@ -45,11 +45,13 @@ export default function Admin() {
 
   const initial = user?.nom?.[0]?.toUpperCase() || "A";
 
+  const request = useMemo(() => ({ page, reload }), [page, reload]);
+  const loading = completed !== request;
+
   // Liste des produits (paginée par le serveur)
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    getProducts({ page, limit: PAGE_SIZE })
+    getProducts({ page: request.page, limit: PAGE_SIZE })
       .then((res) => {
         if (!cancelled) {
           setResult(res);
@@ -60,12 +62,12 @@ export default function Admin() {
         if (!cancelled) setError(err.message);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setCompleted(request);
       });
     return () => {
       cancelled = true;
     };
-  }, [page, reload]);
+  }, [request]);
 
   const handleChange = (e) =>
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));

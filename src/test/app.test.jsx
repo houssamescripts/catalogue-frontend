@@ -10,8 +10,9 @@ import ErrorBoundary from "../components/ErrorBoundary";
 import Login from "../pages/Login";
 import Products from "../pages/Products";
 import Cart from "../pages/Cart";
-import { CartProvider, useCart } from "../context/CartContext";
-import { AuthProvider } from "../context/AuthContext";
+import { useCart } from "../context/CartContext";
+import { CartProvider } from "../context/CartProvider";
+import { AuthProvider } from "../context/AuthProvider";
 import {
   getProducts,
   getCategories,

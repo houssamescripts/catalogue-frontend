@@ -1,10 +1,40 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000/api/v1";
-const TOKEN_KEY = "token";
+// Seul un indicateur de session persiste entre deux chargements.
+localStorage.removeItem('token');
+let accessToken = null;
+let pendingRefresh;
+let generation = 0;
+export const getToken = () => accessToken;
+export function setToken(token) {
+  accessToken = token;
+  localStorage.setItem('catalogue.session', '1');
+}
+export function clearToken() {
+  generation++;
+  accessToken = null;
+  localStorage.removeItem('catalogue.session');
+}
 
-// ---------- Token ----------
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
-export const setToken = (token) => localStorage.setItem(TOKEN_KEY, token);
-export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+// Une seule rotation si plusieurs requêtes expirent en même temps.
+function renew() {
+  if (!pendingRefresh) {
+    const current = generation;
+    pendingRefresh = request('/auth/refresh', { method: 'POST', auth: false })
+      .then(data => {
+        if (generation !== current) throw new ApiError('Session terminée', 401);
+        setToken(data.token);
+      })
+      .catch(error => {
+        if (error.status === 401 && generation === current) {
+          clearToken();
+          window.dispatchEvent(new Event('auth:logout'));
+        }
+        throw error;
+      })
+      .finally(() => { pendingRefresh = null; });
+  }
+  return pendingRefresh;
+}
 
 // ---------- Erreur typée ----------
 export class ApiError extends Error {
@@ -17,9 +47,10 @@ export class ApiError extends Error {
 }
 
 // ---------- Requête centralisée ----------
-async function request(path, { method = "GET", body, auth = true } = {}) {
+async function request(path, { method = "GET", body, auth = true, retry = true } = {}) {
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (auth && !accessToken && localStorage.getItem('catalogue.session')) await renew();
   const token = getToken();
   if (auth && token) headers.Authorization = `Bearer ${token}`;
 
@@ -27,6 +58,7 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
+      credentials: path.startsWith('/auth/') ? 'include' : 'omit',
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
@@ -45,7 +77,11 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
 
   if (!response.ok) {
     // 401 sur une requête authentifiée : session expirée -> déconnexion automatique
-    if (response.status === 401 && token) {
+    if (response.status === 401 && auth && token && retry && accessToken) {
+      if (token === accessToken) await renew();
+      return request(path, { method, body, auth, retry: false });
+    }
+    if (response.status === 401 && auth && token) {
       clearToken();
       window.dispatchEvent(new Event("auth:logout"));
     }
@@ -126,8 +162,14 @@ export async function getMe() {
   return data.user;
 }
 
-export function logout() {
+export async function logout() {
   clearToken();
+  await pendingRefresh?.catch(() => {});
+  try {
+    await request('/auth/logout', { method: 'POST', auth: false });
+  } catch {
+    console.warn('Déconnexion locale effectuée. Révocation distante non confirmée.');
+  }
 }
 
 // ---------- Commandes ----------
