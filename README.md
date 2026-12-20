@@ -36,7 +36,11 @@ Exécuter `npm run dev` puis ouvrir [le catalogue](http://localhost:5173/produit
 | `/login` | Public | Connexion |
 | `/register` | Public | Création de compte |
 | `/commandes` | Connecté | Mes commandes (toutes les commandes pour un admin) |
-| `/admin` | Admin | Gestion des produits : ajout, modification, suppression |
+| `/favoris` | Connecté | Consulter et retirer les favoris |
+| `/admin` | Admin | Créer, modifier, archiver et restaurer les produits |
+| `/admin/stats` | Admin | Meilleurs clients et ventes par catégorie ou par mois |
+
+La fiche produit affiche la moyenne et le nombre de notes. Le bouton « Charger plus » demande les cinq avis suivants par curseur. Un même compte ne peut publier qu’un avis par produit.
 
 ## Fonctionnement
 
@@ -57,9 +61,9 @@ Exécuter `npm run dev` puis ouvrir [le catalogue](http://localhost:5173/produit
 
 | Commande | Résultat |
 |---|---|
-| `npm run test:run` | Exécution unique des 30 tests Vitest |
+| `npm run test:run` | Exécution unique des 42 tests Vitest |
 | `npm test` | Tests en mode interactif |
 | `npm run build` | Compilation de production dans `dist/` |
 | `npm run preview` | Aperçu local après compilation |
 
-Les tests utilisent React Testing Library et simulent les appels à l’API. Ils couvrent notamment le panier, les routes protégées, la pagination, la validation des commandes et la gestion des erreurs.
+Les tests utilisent React Testing Library et simulent les appels à l’API. Ils couvrent le panier, les routes protégées, la pagination, la validation des commandes, les erreurs, les avis, les favoris et les droits d’accès aux statistiques.

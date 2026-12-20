@@ -31,7 +31,9 @@ export default function Navbar() {
           )}
         </NavLink>
         {isAuthenticated && <NavLink to="/commandes">Mes commandes</NavLink>}
-        {isAdmin && <NavLink to="/admin">Admin</NavLink>}
+        {isAuthenticated && <NavLink to="/favoris">Favoris</NavLink>}
+        {isAdmin && <NavLink end to="/admin">Admin</NavLink>}
+        {isAdmin && <NavLink to="/admin/stats">Statistiques</NavLink>}
         {isAuthenticated ? (
           <>
             <span className="user-name">{user?.nom}</span>

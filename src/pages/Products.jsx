@@ -9,7 +9,7 @@ const SORTS = [
   { value: "default", label: "Pertinence", api: "" },
   { value: "price-asc", label: "Prix croissant", api: "price" },
   { value: "price-desc", label: "Prix décroissant", api: "-price" },
-  { value: "rating", label: "Mieux notés", api: "rating" },
+  { value: "rating", label: "Mieux notés", api: "-rating" },
 ];
 
 const LIMIT = 12; // produits par page
@@ -31,12 +31,17 @@ export default function Products() {
   const [sort, setSort] = useState("default");
   const [page, setPage] = useState(1);
 
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [fullText, setFullText] = useState(false);
+  const [inStock, setInStock] = useState(false);
+
   const hoverTimer = useRef(null);
   const sortApi = SORTS.find((s) => s.value === sort)?.api || "";
 
   const request = useMemo(
-    () => ({ page, limit: LIMIT, category, q: query, sort: sortApi }),
-    [page, category, query, sortApi]
+    () => ({ page, limit: LIMIT, category, q: query, sort: sortApi, minPrice, maxPrice, inStock, fullText }),
+    [page, category, query, sortApi, minPrice, maxPrice, inStock, fullText]
   );
   const loading = completed !== request;
 
@@ -100,6 +105,11 @@ export default function Products() {
     clearTimeout(hoverTimer.current);
     setSearch("");
     setQuery("");
+    setMinPrice("");
+    setMaxPrice("");
+    setFullText(false);
+    setInStock(false);
+    selectCategory("");
     setSort("default");
     setPage(1);
   };
@@ -131,10 +141,31 @@ export default function Products() {
               <Search size={16} />
               <input
                 type="search"
-                placeholder="Rechercher un produit..."
+                aria-label="Rechercher un produit"
+                placeholder={fullText ? "Mot du titre ou du descriptif" : "Rechercher un produit..."}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
+            </label>
+            <label className="stock-check">
+              <input type="checkbox" checked={fullText}
+                onChange={e => { setFullText(e.target.checked); setPage(1); }} />
+              Titre et description
+            </label>
+          </div>
+
+          <div className="filter-block">
+            <h3>Prix (DH)</h3>
+            <div className="price-fields">
+              <label>Minimum<input type="number" min="0" step="0.01" value={minPrice}
+                onChange={e => { setMinPrice(e.target.value); setPage(1); }} /></label>
+              <label>Maximum<input type="number" min="0" step="0.01" value={maxPrice}
+                onChange={e => { setMaxPrice(e.target.value); setPage(1); }} /></label>
+            </div>
+            <label className="stock-check">
+              <input type="checkbox" checked={inStock}
+                onChange={e => { setInStock(e.target.checked); setPage(1); }} />
+              En stock uniquement
             </label>
           </div>
 

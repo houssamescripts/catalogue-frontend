@@ -100,10 +100,15 @@ const unwrap = (data) => normalize(data?.product ?? data?.data ?? data);
 
 // ---------- Produits (public) ----------
 // Retourne { data, page, total, pages }
-export async function getProducts({ page = 1, limit = 12, category, q, sort } = {}) {
+export async function getProducts({ page = 1, limit = 12, category, q, sort, minPrice, maxPrice, inStock, fullText } = {}) {
   const params = new URLSearchParams({ page, limit });
   if (category) params.set("category", category);
   if (q) params.set("q", q);
+  for (const [key, value] of Object.entries({ minPrice, maxPrice })) {
+    if (value != null && value !== "") params.set(key, value);
+  }
+  if (fullText && q) params.set('fullText', 'true');
+  if (inStock) params.set("inStock", "true");
   if (sort) params.set("sort", sort);
   const res = await request(`/products?${params}`, { auth: false });
   return { ...res, data: res.data.map(normalize) };
@@ -132,6 +137,15 @@ export async function createProduct(product) {
 
 export async function updateProduct(id, product) {
   return unwrap(await request(`/products/${id}`, { method: "PUT", body: product }));
+}
+
+export async function getArchivedProducts({ page, limit }) {
+  const result = await request(`/products/archived?page=${page}&limit=${limit}`);
+  return { ...result, data: result.data.map(normalize) };
+}
+
+export function restoreProduct(id) {
+  return request(`/products/${id}/restore`, { method: "PATCH" });
 }
 
 export function deleteProduct(id) {
@@ -170,6 +184,30 @@ export async function logout() {
   } catch {
     console.warn('Déconnexion locale effectuée. Révocation distante non confirmée.');
   }
+}
+
+export function getReviews(id, cursor) {
+  const params = new URLSearchParams({ limit: 5 });
+  if (cursor) params.set("cursor", cursor);
+  return request(`/products/${id}/reviews?${params}`, { auth: false });
+}
+
+export function publishReview(id, body) {
+  return request(`/products/${id}/reviews`, { method: "POST", body });
+}
+
+export async function getFavorites() {
+  const { data } = await request("/users/me/favorites");
+  return data.map(normalize);
+}
+
+export function changeFavorite(id, remove) {
+  return request(`/users/me/favorites/${id}`, { method: remove ? "DELETE" : "POST" });
+}
+
+export async function getStats(metric) {
+  const { data } = await request(`/stats/${metric}`);
+  return data;
 }
 
 // ---------- Commandes ----------

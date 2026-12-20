@@ -4,6 +4,9 @@ import { Star, ShoppingCart } from "lucide-react";
 import { getProductById } from "../services/api";
 import { useCart } from "../context/CartContext";
 
+import FavoriteButton from "../components/FavoriteButton";
+import Reviews from "../components/Reviews";
+
 // Anime une copie de l'image jusqu'à l'icône du panier
 function flyToCart(imgEl, onDone) {
   const target = document.querySelector("[data-cart-target]");
@@ -96,13 +99,15 @@ export default function ProductDetails() {
           <p>{product.description}</p>
           <p className="price big">{product.price} DH</p>
           <p className="rating">
-            <Star size={16} fill="#f97316" color="#f97316" /> {product.rating}
+            <Star size={16} fill="#f97316" color="#f97316" /> {Number((product.rating ?? 0).toFixed(2))}/5 · {product.ratingCount ?? 0} avis
           </p>
+          <FavoriteButton product={product} />
           <button className="btn" onClick={handleAdd}>
             <ShoppingCart size={18} /> Ajouter au panier
           </button>
         </div>
       </div>
+      <Reviews key={id} id={id} onProduct={setProduct} />
     </div>
   );
 }

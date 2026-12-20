@@ -10,7 +10,7 @@ const STATUS_LABELS = {
 };
 
 const formatPrice = (n) =>
-  new Intl.NumberFormat("fr-FR", { style: "currency", currency: "USD" }).format(n);
+  new Intl.NumberFormat("fr-FR", { style: "currency", currency: "MAD" }).format(n);
 
 export default function Orders() {
   const { isAdmin } = useAuth();

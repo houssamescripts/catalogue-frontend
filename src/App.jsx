@@ -4,6 +4,10 @@ import Navbar from "./components/Navbar";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ProtectedRoute from "./components/ProtectedRoute";
 
+import { FavoritesProvider } from "./context/FavoritesProvider";
+
+const Favorites = lazy(() => import("./pages/Favorites"));
+const Stats = lazy(() => import("./pages/Stats"));
 const Home = lazy(() => import("./pages/Home"));
 const Products = lazy(() => import("./pages/Products"));
 const ProductDetails = lazy(() => import("./pages/ProductDetails"));
@@ -21,7 +25,7 @@ export default function App() {
     : location.pathname;
 
   return (
-    <>
+    <FavoritesProvider>
       <Navbar />
       <main className="container">
         <ErrorBoundary key={boundaryKey}>
@@ -53,11 +57,13 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="/favoris" element={<ProtectedRoute><Favorites /></ProtectedRoute>} />
+              <Route path="/admin/stats" element={<ProtectedRoute role="admin"><Stats /></ProtectedRoute>} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
         </ErrorBoundary>
       </main>
-    </>
+    </FavoritesProvider>
   );
 }

@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { Star, ShoppingCart, Check } from "lucide-react";
 import { useCart } from "../context/CartContext";
 
+import FavoriteButton from "./FavoriteButton";
+
 export default function ProductCard({ product }) {
   const { addToCart } = useCart();
   const [added, setAdded] = useState(false);
@@ -15,16 +17,17 @@ export default function ProductCard({ product }) {
 
   return (
     <div className="card">
+      <FavoriteButton product={product} />
       <Link to={`/produits/${product.id}`} className="card-link">
         <img src={product.thumbnail} alt={product.title} />
         <div className="card-body">
           <h3>{product.title}</h3>
-          <p className="category">{product.category}</p>
+          {product.category && <p className="category">{product.category}</p>}
           <div className="card-footer">
             <span className="price">{product.price} DH</span>
-            <span className="rating">
-              <Star size={14} fill="#f97316" color="#f97316" /> {product.rating}
-            </span>
+            {product.rating != null && <span className="rating">
+              <Star size={14} fill="#f97316" color="#f97316" /> {Number(product.rating.toFixed(2))}
+            </span>}
           </div>
         </div>
       </Link>

@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BadgeCheck, LayoutGrid, ShoppingCart, LogOut, Pencil, Trash2, Plus } from "lucide-react";
+import { FavoritesContext } from "../context/FavoritesContext";
 import { useAuth } from "../context/AuthContext";
 import {
   getProducts,
+  getArchivedProducts,
+  restoreProduct,
   createProduct,
   updateProduct,
   deleteProduct,
@@ -25,6 +28,10 @@ export default function Admin() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
+  const favorites = useContext(FavoritesContext);
+  const [archived, setArchived] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [notice, setNotice] = useState("");
   const [result, setResult] = useState({ data: [], page: 1, total: 0, pages: 1 });
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0); // incrémenté pour recharger la liste
@@ -45,13 +52,14 @@ export default function Admin() {
 
   const initial = user?.nom?.[0]?.toUpperCase() || "A";
 
-  const request = useMemo(() => ({ page, reload }), [page, reload]);
+  const request = useMemo(() => ({ page, reload, archived }), [page, reload, archived]);
   const loading = completed !== request;
 
   // Liste des produits (paginée par le serveur)
   useEffect(() => {
     let cancelled = false;
-    getProducts({ page: request.page, limit: PAGE_SIZE })
+    const fetchPage = request.archived ? getArchivedProducts : getProducts;
+    fetchPage({ page: request.page, limit: PAGE_SIZE })
       .then((res) => {
         if (!cancelled) {
           setResult(res);
@@ -138,11 +146,17 @@ export default function Admin() {
     }
   };
 
-  const handleDelete = async (p) => {
-    if (!window.confirm(`Supprimer « ${p.title} » ?`)) return;
+  const changeArchive = async (p) => {
+    if (!archived && !window.confirm(`Archiver « ${p.title} » ? Vous pourrez le restaurer dans les archives.`)) return;
+    setChanging(true);
+    setNotice("");
     setError("");
     try {
-      await deleteProduct(p.id);
+      if (archived) await restoreProduct(p.id);
+      else await deleteProduct(p.id);
+      closeForm();
+      favorites?.retry();
+      setNotice(`« ${p.title} » ${archived ? "restauré" : "archivé"}.`);
       // si on vide la dernière page, on recule d'une page
       if (result.data.length === 1 && page > 1) setPage(page - 1);
       else setReload((n) => n + 1);
@@ -151,7 +165,9 @@ export default function Admin() {
       else if (err.status === 404) {
         setError("Ce produit n'existe plus.");
         setReload((n) => n + 1);
-      } else setError(err.message || "Suppression impossible.");
+      } else setError(err.message || "Opération impossible.");
+    } finally {
+      setChanging(false);
     }
   };
 
@@ -186,13 +202,21 @@ export default function Admin() {
 
       {/* ---------- Gestion des produits ---------- */}
       <section style={{ marginTop: "2rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2>Produits ({result.total})</h2>
-          <button className="btn" onClick={openCreate}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", justifyContent: "space-between", alignItems: "center" }}>
+          <h2>{archived ? "Produits archivés" : "Produits"} {!loading && !error && `(${result.total})`}</h2>
+          <button className="chip" disabled={changing || saving} onClick={() => {
+            closeForm();
+            setNotice("");
+            setError("");
+            setPage(1);
+            setArchived(!archived);
+          }}>{archived ? "Produits actifs" : "Archives"}</button>
+          {!archived && <button className="btn" onClick={openCreate}>
             <Plus size={16} /> Ajouter un produit
-          </button>
+          </button>}
         </div>
 
+        {notice && <p role="status">{notice}</p>}
         {showForm && (
           <form onSubmit={handleSubmit} className="login-box" style={{ margin: "1rem 0" }}>
             <h3>{editingId ? "Modifier le produit" : "Nouveau produit"}</h3>
@@ -246,7 +270,8 @@ export default function Admin() {
         {error && <p className="error">{error}</p>}
         {loading && <p>Chargement des produits...</p>}
 
-        {!loading && (
+        {!loading && !error && !result.data.length && <p>{archived ? "Aucun produit archivé." : "Aucun produit."}</p>}
+        {!loading && !error && result.data.length > 0 && (
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
@@ -266,6 +291,11 @@ export default function Admin() {
                     <td style={cell}>{p.price} DH</td>
                     <td style={cell}>{p.stock}</td>
                     <td style={cell}>
+                      {archived ? (
+                        <button className="chip" disabled={changing} onClick={() => changeArchive(p)}>
+                          Restaurer
+                        </button>
+                      ) : <>
                       <button
                         className="link-btn"
                         onClick={() => openEdit(p)}
@@ -275,11 +305,13 @@ export default function Admin() {
                       </button>{" "}
                       <button
                         className="remove-btn"
-                        onClick={() => handleDelete(p)}
-                        aria-label={`Supprimer ${p.title}`}
+                        disabled={changing || saving}
+                        onClick={() => changeArchive(p)}
+                        aria-label={`Archiver ${p.title}`}
                       >
-                        <Trash2 size={14} /> Supprimer
+                        <Trash2 size={14} /> Archiver
                       </button>
+                      </>}
                     </td>
                   </tr>
                 ))}
